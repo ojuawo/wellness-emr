@@ -54,11 +54,22 @@ export default function PatientDashboard() {
     try {
       let contentUrl = '';
       
-      // 1. Handle X-Ray Physical File Upload
-      if (recordType === 'xray' && file) {
+      if ((recordType === 'xray' && file) || (recordType === 'chart' && canvasRef.current)) {
         const formData = new FormData();
-        formData.append('xray', file);
         
+        // Append routing metadata for the PHP script
+        formData.append('patient_id', patientId);
+        formData.append('record_type', recordType);
+
+        if (recordType === 'xray' && file) {
+          formData.append('clinical_file', file);
+        } else if (recordType === 'chart' && canvasRef.current) {
+          const chartBlob = await canvasRef.current.getBlob();
+          if (chartBlob) {
+            formData.append('clinical_file', chartBlob, `chart_${Date.now()}.png`);
+          }
+        }
+
         const uploadRes = await fetch(`${import.meta.env.VITE_API_URL}/upload.php`, {
           method: 'POST',
           body: formData
@@ -71,29 +82,6 @@ export default function PatientDashboard() {
           alert("Image upload failed: " + (uploadData.error || 'Unknown error'));
           setIsSubmitting(false);
           return; 
-        }
-      } 
-      // 2. Handle Anatomical Chart Upload (Extracting Blob from Canvas)
-      else if (recordType === 'chart' && canvasRef.current) {
-        const chartBlob = await canvasRef.current.getBlob();
-        
-        if (chartBlob) {
-          const formData = new FormData();
-          formData.append('xray', chartBlob, `chart_${Date.now()}.png`);
-
-          const uploadRes = await fetch(`${import.meta.env.VITE_API_URL}/upload.php`, {
-            method: 'POST',
-            body: formData
-          });
-
-          const uploadData = await uploadRes.json();
-          if (uploadData.success) {
-            contentUrl = uploadData.url;
-          } else {
-            alert("Chart upload failed: " + (uploadData.error || 'Unknown error'));
-            setIsSubmitting(false);
-            return;
-          }
         }
       }
 
@@ -297,11 +285,29 @@ export default function PatientDashboard() {
                       </td>
                       <td className="p-3">
                         <p className="text-gray-700 whitespace-pre-wrap">{rec.notes}</p>
-                        {(rec.type === 'xray' || rec.type === 'chart') && rec.content_url && (
+                        
+                        {/* 1. Catch BOTH content_url (MySQL) and content (Legacy Firebase) */}
+                        {(rec.type === 'xray' || rec.type === 'chart') && (rec.content_url || rec.content) && (
                           <div className="mt-2 inline-block">
                             <Zoom>
-                              <img src={rec.content_url} alt="Clinical Image" className="h-16 w-16 object-cover rounded border border-gray-200 cursor-pointer" />
+                              <img 
+                                src={rec.content_url || rec.content} 
+                                alt="Clinical Image" 
+                                className="h-16 w-16 object-cover rounded border border-gray-200 cursor-pointer bg-gray-100"
+                                // 2. If the URL is broken, log the bad URL and show an error placeholder
+                                onError={(e) => {
+                                  console.error("Image failed to load. The database returned this bad URL:", e.currentTarget.src);
+                                  e.currentTarget.src = 'https://placehold.co/64x64/ef4444/ffffff?text=X';
+                                }}
+                              />
                             </Zoom>
+                          </div>
+                        )}
+                        
+                        {/* Developer Debug: Print the path directly to the screen temporarily */}
+                        {(rec.type === 'xray' || rec.type === 'chart') && (
+                          <div className="text-[10px] text-gray-400 break-all mt-1">
+                            URL: {rec.content_url || rec.content || 'NULL'}
                           </div>
                         )}
                       </td>
