@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+/* Define our clinical MVP theme directly in CSS */
+@theme {
+  --color-clinical-blue: #2563eb;
+  --color-clinical-gray: #f3f4f6;
+  --color-clinical-dark: #1e293b;
+}
+
+body {
+  background-color: var(--color-clinical-gray);
+}
