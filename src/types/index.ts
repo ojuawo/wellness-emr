@@ -1,5 +1,8 @@
-// src/types/index.ts
-// Notice: No Firebase imports here anymore
+export interface User {
+  id: string;
+  email: string;
+  role?: 'admin' | 'doctor' | 'receptionist';
+}
 
 export interface Patient {
   id: string;
