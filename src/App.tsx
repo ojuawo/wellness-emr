@@ -1,45 +1,59 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import Layout from './components/Layout';
-import PatientDirectory from './components/PatientDirectory';
-import PatientDashboard from './components/PatientDashboard';
-import PatientIntake from './components/PatientIntake';
-import Login from './components/Login';
 
-// Route Guard: Redirects to /login if no user is authenticated
+// Import Components
+import Login from './components/Login';
+import Layout from './components/Layout';
+import GlobalDashboard from './components/GlobalDashboard';
+import PatientIntake from './components/PatientIntake';
+import PatientDashboard from './components/PatientDashboard';
+import AdminBillingQueue from './components/AdminBillingQueue';
+import DailySchedule from './components/DailySchedule';
+
+// A strict security wrapper that kicks unauthenticated users back to the login screen
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { currentUser } = useAuth();
-  if (!currentUser) return <Navigate to="/login" replace />;
+  
+  if (!currentUser) {
+    return <Navigate to="/login" replace />;
+  }
+  
   return <>{children}</>;
 };
-
-function AppRoutes() {
-  const { currentUser } = useAuth();
-
-  return (
-    <Routes>
-      <Route path="/login" element={currentUser ? <Navigate to="/" replace /> : <Login />} />
-      
-      {/* All protected routes sit inside this block */}
-      <Route path="/" element={
-        <ProtectedRoute>
-          <Layout />
-        </ProtectedRoute>
-      }>
-        <Route index element={<PatientDirectory />} />
-        <Route path="intake" element={<PatientIntake />} />
-        <Route path="patient/:patientId" element={<PatientDashboard />} />
-      </Route>
-    </Routes>
-  );
-}
 
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <Router>
+        <Routes>
+          {/* Public Route */}
+          <Route path="/login" element={<Login />} />
+
+          {/* Protected Clinical Routes */}
+          <Route 
+            path="/" 
+            element={
+              <ProtectedRoute>
+                <Layout />
+              </ProtectedRoute>
+            }
+          >
+            <Route path="billing" element={<AdminBillingQueue />} />
+            <Route path="schedule" element={<DailySchedule />} />
+            {/* The index route ("/") loads the Global Dashboard by default */}
+            <Route index element={<GlobalDashboard />} />
+            
+            {/* Intake Form for Front Desk / Doctors */}
+            <Route path="intake" element={<PatientIntake />} />
+            
+            {/* The individual patient chart */}
+            <Route path="patient/:patientId" element={<PatientDashboard />} />
+          </Route>
+          
+          {/* Catch-all route to redirect any broken URLs back to the dashboard */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Router>
     </AuthProvider>
   );
 }

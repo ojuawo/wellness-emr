@@ -1,60 +1,77 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { createContext, useContext, useState, useEffect } from 'react';
+import type { ReactNode } from 'react';
 
-// Define our new MySQL User shape
+// Use the exact properties your PHP backend is sending
 export interface DbUser {
   id: string;
   email: string;
+  role?: 'admin' | 'doctor' | 'receptionist';
 }
 
 interface AuthContextType {
   currentUser: DbUser | null;
-  login: (user: DbUser) => void;
+  login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
+  loading: boolean;
 }
 
-const AuthContext = createContext<AuthContextType>({ 
-  currentUser: null, 
-  login: () => {}, 
-  logout: () => {} 
-});
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const useAuth = () => useContext(AuthContext);
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+}
 
-export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+export function AuthProvider({ children }: { children: ReactNode }) {
   const [currentUser, setCurrentUser] = useState<DbUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // On mount, check if we have a saved session
+  // Check if user is already logged in on page refresh
   useEffect(() => {
-    const savedUser = localStorage.getItem('emr_user');
-    if (savedUser) {
-      setCurrentUser(JSON.parse(savedUser));
+    const storedUser = localStorage.getItem('emr_user');
+    if (storedUser) {
+      setCurrentUser(JSON.parse(storedUser));
     }
     setLoading(false);
   }, []);
 
-  const login = (user: DbUser) => {
-    localStorage.setItem('emr_user', JSON.stringify(user));
-    setCurrentUser(user);
+  const login = async (email: string, pass: string) => {
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/auth.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password: pass })
+      });
+      
+      const data = await res.json();
+      
+      if (data.success && data.user) {
+        setCurrentUser(data.user);
+        // Save to local storage so they don't get logged out on refresh
+        localStorage.setItem('emr_user', JSON.stringify(data.user));
+        return { success: true };
+      } else {
+        return { success: false, error: data.error || 'Invalid credentials' };
+      }
+    } catch (err) {
+      console.error("Auth error:", err);
+      return { success: false, error: 'Server connection failed' };
+    }
   };
 
   const logout = () => {
-    localStorage.removeItem('emr_user');
     setCurrentUser(null);
+    localStorage.removeItem('emr_user');
   };
 
-  if (loading) {
-    return (
-      <div className="h-screen w-screen flex items-center justify-center bg-clinical-gray">
-        <Loader2 className="animate-spin text-clinical-blue h-10 w-10" />
-      </div>
-    );
-  }
+  const value = { currentUser, login, logout, loading };
 
   return (
-    <AuthContext.Provider value={{ currentUser, login, logout }}>
-      {children}
+    <AuthContext.Provider value={value}>
+      {!loading && children}
     </AuthContext.Provider>
   );
-};
+}

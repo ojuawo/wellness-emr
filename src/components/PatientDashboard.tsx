@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Patient, ClinicalRecord } from '../types';
+import type{ Patient, ClinicalRecord } from '../types';
 import { Loader2, Printer } from 'lucide-react';
 
-// Import our newly extracted modular components
+// Import our modular components
 import InvoicePrintView from './InvoicePrintView';
 import TreatmentLedger from './TreatmentLedger';
 import ClinicalEntryForm from './ClinicalEntryForm';
@@ -17,15 +17,25 @@ export default function PatientDashboard() {
   const [records, setRecords] = useState<ClinicalRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [showInvoice, setShowInvoice] = useState(false);
+  const [sessions, setSessions] = useState<any[]>([]);
 
-  const fetchData = async () => {
+ const fetchData = async () => {
     if (!patientId) return;
     try {
+      // Fetch Patient Data
       const pRes = await fetch(`${import.meta.env.VITE_API_URL}/patients.php?id=${patientId}`);
       if (pRes.ok) setPatient(await pRes.json());
 
+      // Fetch Clinical Records
       const rRes = await fetch(`${import.meta.env.VITE_API_URL}/records.php?patient_id=${patientId}`);
       if (rRes.ok) setRecords(await rRes.json());
+
+      // NEW: Fetch Billed Sessions for accurate financial math
+      const sRes = await fetch(`${import.meta.env.VITE_API_URL}/patient_invoices.php?patient_id=${patientId}`);
+      if (sRes.ok) {
+        const sData = await sRes.json();
+        if (sData.success) setSessions(sData.sessions);
+      }
     } catch (err) {
       console.error("Fetch error", err);
     } finally {
@@ -38,27 +48,31 @@ export default function PatientDashboard() {
     fetchData();
   }, [patientId]);
 
-  const totalCharge = records.reduce((sum, rec) => sum + (Number(rec.charge) || 0), 0);
-  const totalPaid = records.reduce((sum, rec) => sum + (Number(rec.paid) || 0), 0);
+  // NEW MATH: Calculate balance from completed/billed sessions, not individual records
+  const totalCharge = sessions.reduce((sum, s) => sum + (Number(s.total_charge) || 0), 0);
+  const totalPaid = sessions.reduce((sum, s) => sum + (Number(s.total_paid) || 0), 0);
   const totalBalance = totalCharge - totalPaid;
+  
   const isClinicalStaff = currentUser?.role === 'doctor' || currentUser?.role === 'admin';
 
   if (loading) return <div className="p-8 flex justify-center"><Loader2 className="animate-spin text-clinical-blue h-8 w-8" /></div>;
   if (!patient) return <div className="p-8 text-red-500">Patient not found.</div>;
 
+  // ==========================================
+  // UPDATED INVOICE RENDER: Notice how clean this is now!
+  // ==========================================
   if (showInvoice) {
     return (
       <InvoicePrintView 
         patient={patient} 
-        records={records} 
-        totalCharge={totalCharge} 
-        totalPaid={totalPaid} 
-        totalBalance={totalBalance} 
         onClose={() => setShowInvoice(false)} 
       />
     );
   }
 
+  // ==========================================
+  // STANDARD DASHBOARD VIEW
+  // ==========================================
   return (
     <div className="p-8 max-w-7xl mx-auto pb-24">
       <div className="mb-8">

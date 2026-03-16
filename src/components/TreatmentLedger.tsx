@@ -1,4 +1,4 @@
-import { ClinicalRecord } from '../types';
+import type { ClinicalRecord } from '../types';
 import Zoom from 'react-medium-image-zoom';
 import 'react-medium-image-zoom/dist/styles.css';
 import { FileText } from 'lucide-react';

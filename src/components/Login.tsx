@@ -1,82 +1,123 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Activity, Lock } from 'lucide-react';
+import { Activity, Lock, Mail, Loader2 } from 'lucide-react';
 
 export default function Login() {
-  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+  
+  const { login } = useAuth();
+  const navigate = useNavigate();
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setIsLoading(true);
+    setIsAuthenticating(true);
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/auth.php`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        // Pass the user object to our Context
-        login(data.user);
+      // Call our updated AuthContext login function
+      const result = await login(email, password);
+      
+      if (result.success) {
+        // SUCCESS! Send them to the dashboard immediately
+        navigate('/');
       } else {
-        setError(data.error || 'Invalid credentials');
+        setError(result.error || 'Failed to sign in');
+        setIsAuthenticating(false);
       }
     } catch (err) {
-      console.error("Login failed:", err);
-      setError('Network error. Could not reach the server.');
-    } finally {
-      setIsLoading(false);
+      setError('An unexpected error occurred. Please try again.');
+      setIsAuthenticating(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-clinical-gray flex flex-col justify-center items-center p-4">
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
-        <div className="bg-clinical-blue p-6 text-center">
-          <Activity className="h-10 w-10 text-white mx-auto mb-2" />
-          <h1 className="text-2xl font-bold text-white tracking-tight">Wellness EMR</h1>
-          <p className="text-blue-100 text-sm mt-1">Authorized Clinical Personnel Only</p>
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+      <div className="max-w-md w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-100">
+        <div className="bg-clinical-dark p-8 text-center">
+          <div className="mx-auto bg-white/10 w-16 h-16 rounded-full flex items-center justify-center mb-4">
+            <Activity className="h-8 w-8 text-white" />
+          </div>
+          <h2 className="text-2xl font-bold text-white tracking-tight">Wellness EMR</h2>
+          <p className="text-blue-100 mt-2 text-sm">Authorized Clinical Personnel Only</p>
         </div>
-        
+
         <div className="p-8">
-          {error && <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm mb-4 border border-red-100">{error}</div>}
-          
-          <form onSubmit={handleLogin} className="space-y-5">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Doctor Email</label>
-              <input 
-                type="email" required
-                className="w-full p-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-clinical-blue outline-none transition-shadow"
-                value={email} onChange={e => setEmail(e.target.value)}
-              />
+          {error && (
+            <div className="mb-6 p-4 bg-red-50 border border-red-100 rounded-lg flex items-start gap-3">
+              <div className="mt-0.5 text-red-500">
+                <AlertCircle size={16} />
+              </div>
+              <p className="text-sm text-red-800">{error}</p>
             </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-6">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-              <input 
-                type="password" required
-                className="w-full p-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-clinical-blue outline-none transition-shadow"
-                value={password} onChange={e => setPassword(e.target.value)}
-              />
+              <label className="block text-sm font-medium text-gray-700 mb-2">Email Address</label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <Mail className="h-5 w-5 text-gray-400" />
+                </div>
+                <input
+                  type="email"
+                  required
+                  className="block w-full pl-10 pr-3 py-3 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-clinical-blue focus:border-transparent transition-all"
+                  placeholder="doctor@wellness.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
             </div>
-            
-            <button 
-              type="submit" disabled={isLoading}
-              className="w-full flex justify-center items-center gap-2 bg-clinical-dark text-white py-3 rounded-lg hover:bg-black transition-colors font-medium mt-2"
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Password</label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <Lock className="h-5 w-5 text-gray-400" />
+                </div>
+                <input
+                  type="password"
+                  required
+                  className="block w-full pl-10 pr-3 py-3 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-clinical-blue focus:border-transparent transition-all"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isAuthenticating}
+              className="w-full flex justify-center items-center gap-2 py-3 px-4 border border-transparent rounded-xl shadow-sm text-sm font-semibold text-white bg-clinical-blue hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-clinical-blue disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             >
-              <Lock className="h-4 w-4" />
-              {isLoading ? 'Authenticating...' : 'Secure Sign In'}
+              {isAuthenticating ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  Authenticating...
+                </>
+              ) : (
+                'Secure Sign In'
+              )}
             </button>
           </form>
         </div>
       </div>
     </div>
+  );
+}
+
+// Just a quick helper icon for the error box
+function AlertCircle(props: any) {
+  return (
+    <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10"></circle>
+      <line x1="12" y1="8" x2="12" y2="12"></line>
+      <line x1="12" y1="16" x2="12.01" y2="16"></line>
+    </svg>
   );
 }

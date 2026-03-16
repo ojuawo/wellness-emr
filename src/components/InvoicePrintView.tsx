@@ -1,17 +1,40 @@
-import { Patient, ClinicalRecord } from '../types';
-import { Printer, ArrowLeft } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import type { Patient } from '../types';
+import { Printer, ArrowLeft, Loader2 } from 'lucide-react';
 
 interface Props {
   patient: Patient;
-  records: ClinicalRecord[];
-  totalCharge: number;
-  totalPaid: number;
-  totalBalance: number;
   onClose: () => void;
 }
 
-export default function InvoicePrintView({ patient, records, totalCharge, totalPaid, totalBalance, onClose }: Props) {
+export default function InvoicePrintView({ patient, onClose }: Props) {
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchInvoiceData = async () => {
+      try {
+        const res = await fetch(`${import.meta.env.VITE_API_URL}/patient_invoices.php?patient_id=${patient.id}`);
+        const data = await res.json();
+        if (data.success) {
+          setSessions(data.sessions);
+        }
+      } catch (err) {
+        console.error("Failed to fetch invoice data", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchInvoiceData();
+  }, [patient.id]);
+
   const formatCurrency = (amount: number) => amount < 0 ? `-₦${Math.abs(amount).toLocaleString()}` : `₦${amount.toLocaleString()}`;
+
+  const totalCharge = sessions.reduce((sum, s) => sum + Number(s.total_charge), 0);
+  const totalPaid = sessions.reduce((sum, s) => sum + Number(s.total_paid), 0);
+  const totalBalance = totalCharge - totalPaid;
+
+  if (loading) return <div className="fixed inset-0 bg-white z-[100] flex justify-center items-center"><Loader2 className="animate-spin text-clinical-blue h-12 w-12" /></div>;
 
   return (
     <div className="fixed inset-0 bg-white z-[100] overflow-y-auto print:p-0 p-8 text-black">
@@ -55,27 +78,41 @@ export default function InvoicePrintView({ patient, records, totalCharge, totalP
         <table className="w-full text-left border-collapse mb-8">
           <thead>
             <tr className="bg-gray-100 border-y-2 border-gray-300 text-gray-800">
-              <th className="p-3 font-bold">Date</th>
-              <th className="p-3 font-bold">Services / Codes</th>
-              <th className="p-3 font-bold text-right">Charge</th>
-              <th className="p-3 font-bold text-right">Paid</th>
+              <th className="p-3 font-bold">Session Date</th>
+              <th className="p-3 font-bold">Services Summary</th>
+              <th className="p-3 font-bold text-right">Session Charge</th>
+              <th className="p-3 font-bold text-right">Amount Paid</th>
               <th className="p-3 font-bold text-right">Balance</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
-            {records.map(rec => {
-              const charge = Number(rec.charge) || 0;
-              const paid = Number(rec.paid) || 0;
-              return (
-                <tr key={rec.id} className="text-gray-800">
-                  <td className="p-3">{rec.created_at ? new Date(rec.created_at).toLocaleDateString() : 'N/A'}</td>
-                  <td className="p-3 font-mono text-sm">{rec.treatmentCodes?.join(', ') || 'Consultation'}</td>
-                  <td className="p-3 text-right">₦{charge.toLocaleString()}</td>
-                  <td className="p-3 text-right">₦{paid.toLocaleString()}</td>
-                  <td className="p-3 text-right text-gray-900 font-medium">{formatCurrency(charge - paid)}</td>
-                </tr>
-              );
-            })}
+            {sessions.length === 0 ? (
+              <tr><td colSpan={5} className="p-8 text-center text-gray-500">No billed sessions found.</td></tr>
+            ) : (
+              sessions.map(session => {
+                const charge = Number(session.total_charge) || 0;
+                const paid = Number(session.total_paid) || 0;
+                
+                // Summarize the clinical records into a neat string for the invoice
+                const serviceSummary = session.records.map((r: any) => 
+                  r.type === 'rehab' ? 'Gym Rehab' : 
+                  (r.treatmentCodes?.length ? r.treatmentCodes.join(', ') : 'Consultation')
+                ).join(' + ');
+
+                return (
+                  <tr key={session.id} className="text-gray-800 align-top">
+                    <td className="p-3">{new Date(session.created_at).toLocaleDateString()}</td>
+                    <td className="p-3">
+                      <div className="font-medium text-sm">{serviceSummary || 'Clinical Session'}</div>
+                      {session.status === 'pending_billing' && <span className="text-xs text-red-500 font-bold">*Pending Final Billing*</span>}
+                    </td>
+                    <td className="p-3 text-right">₦{charge.toLocaleString()}</td>
+                    <td className="p-3 text-right">₦{paid.toLocaleString()}</td>
+                    <td className="p-3 text-right text-gray-900 font-bold">{formatCurrency(charge - paid)}</td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
 
